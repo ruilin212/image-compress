@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图片压缩 + 水印工具</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 900px; margin: 0 auto; padding: 24px 16px 64px; color: #222; background: #fafafa; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  p.sub { color: #666; margin: 0 0 24px; }
+  .card { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .drop { border: 2px dashed #bbb; border-radius: 12px; padding: 40px 20px; text-align: center; color: #666; cursor: pointer; }
+  .drop:hover, .drop.over { border-color: #2563eb; color: #2563eb; background: #f0f6ff; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  label { font-size: 14px; color: #444; }
+  input[type="number"], input[type="text"], select { padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; }
+  input[type="range"] { width: 160px; }
+  button { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 10px 18px; font-size: 14px; cursor: pointer; }
+  button:disabled { background: #ccc; cursor: not-allowed; }
+  button.secondary { background: #fff; color: #2563eb; border: 1px solid #2563eb; }
+  .item { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid #eee; }
+  .item img { width: 90px; height: 90px; object-fit: cover; border-radius: 8px; border: 1px solid #eee; }
+  .item .meta { flex: 1; font-size: 14px; line-height: 1.6; }
+  .item .meta small { color: #888; }
+  .save { color: #16a34a; font-weight: bold; }
+  .note { font-size: 13px; color: #888; }
+</style>
+</head>
+<body>
+<h1>图片压缩 + 水印工具</h1>
+<p class="sub">纯前端处理，图片不会上传到任何服务器，可放心使用。</p>
+
+<div class="card">
+  <div class="drop" id="drop">拖入图片到这里，或点击选择图片（可多选）</div>
+  <input type="file" id="fileInput" accept="image/*" multiple hidden>
+</div>
+
+<div class="card">
+  <div class="row">
+    <label>画质 <input type="range" id="quality" min="10" max="100" value="80"> <span id="qualityVal">80</span></label>
+    <label>最长边 <input type="number" id="maxSize" value="1920" min="100" max="8000" step="100"> px</label>
+    <label>输出格式
+      <select id="format">
+        <option value="auto">保持原格式</option>
+        <option value="image/jpeg">JPEG</option>
+        <option value="image/webp">WebP</option>
+        <option value="image/png">PNG</option>
+      </select>
+    </label>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <label>水印文字 <input type="text" id="wmText" placeholder="例如：Xiang Yuan" style="width:180px"></label>
+    <label>位置
+      <select id="wmPos">
+        <option value="br">右下角</option>
+        <option value="bl">左下角</option>
+        <option value="tr">右上角</option>
+        <option value="tl">左上角</option>
+        <option value="center">中间</option>
+      </select>
+    </label>
+    <label>不透明度 <input type="range" id="wmOpacity" min="10" max="100" value="60"> <span id="wmOpacityVal">60%</span></label>
+    <label>字号 <input type="number" id="wmSize" value="32" min="12" max="200"> px</label>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <button id="processBtn" disabled>开始压缩</button>
+    <button id="downloadAllBtn" class="secondary" disabled>全部下载</button>
+    <span class="note">留空水印文字 = 不加水印。PNG 输出时画质滑块不生效。</span>
+  </div>
+</div>
+
+<div class="card" id="resultCard" hidden>
+  <h2 style="font-size:18px;margin:0 0 8px">处理结果</h2>
+  <div id="results"></div>
+</div>
+
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('fileInput');
+const quality = document.getElementById('quality');
+const qualityVal = document.getElementById('qualityVal');
+const wmOpacity = document.getElementById('wmOpacity');
+const wmOpacityVal = document.getElementById('wmOpacityVal');
+const processBtn = document.getElementById('processBtn');
+const downloadAllBtn = document.getElementById('downloadAllBtn');
+const resultsEl = document.getElementById('results');
+const resultCard = document.getElementById('resultCard');
+let files = [];
+let outputs = [];
+
+quality.oninput = () => qualityVal.textContent = quality.value;
+wmOpacity.oninput = () => wmOpacityVal.textContent = wmOpacity.value + '%';
+drop.onclick = () => fileInput.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+fileInput.onchange = () => addFiles(fileInput.files);
+
+function addFiles(list) {
+  files = [...files, ...[...list].filter(f => f.type.startsWith('image/'))];
+  drop.textContent = `已选 ${files.length} 张图片，点击可继续添加`;
+  processBtn.disabled = files.length === 0;
+}
+
+function fmt(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1024 / 1024).toFixed(2) + ' MB';
+}
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function processOne(file) {
+  const img = await loadImage(file);
+  const maxSize = parseInt(document.getElementById('maxSize').value) || 1920;
+  let w = img.naturalWidth, h = img.naturalHeight;
+  const scale = Math.min(1, maxSize / Math.max(w, h));
+  w = Math.round(w * scale); h = Math.round(h * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+
+  const wmText = document.getElementById('wmText').value.trim();
+  if (wmText) {
+    const size = parseInt(document.getElementById('wmSize').value) || 32;
+    const pos = document.getElementById('wmPos').value;
+    const opacity = (parseInt(wmOpacity.value) || 60) / 100;
+    ctx.font = `bold ${size}px sans-serif`;
+    ctx.fillStyle = `rgba(255,255,255,${opacity})`;
+    ctx.strokeStyle = `rgba(0,0,0,${opacity * 0.6})`;
+    ctx.lineWidth = Math.max(2, size / 12);
+    const tw = ctx.measureText(wmText).width;
+    const pad = 16;
+    let x = w - tw - pad, y = h - pad;
+    if (pos === 'bl') { x = pad; y = h - pad; }
+    if (pos === 'tr') { x = w - tw - pad; y = pad + size; }
+    if (pos === 'tl') { x = pad; y = pad + size; }
+    if (pos === 'center') { x = (w - tw) / 2; y = (h + size) / 2; }
+    ctx.strokeText(wmText, x, y);
+    ctx.fillText(wmText, x, y);
+  }
+
+  const formatSel = document.getElementById('format').value;
+  let mime = formatSel === 'auto' ? file.type : formatSel;
+  if (!['image/jpeg', 'image/webp', 'image/png'].includes(mime)) mime = 'image/jpeg';
+  const q = (parseInt(quality.value) || 80) / 100;
+  const blob = await new Promise(res => canvas.toBlob(res, mime, q));
+  const ext = mime.split('/')[1].replace('jpeg', 'jpg');
+  const base = file.name.replace(/\.[^.]+$/, '');
+  return { name: `${base}-compressed.${ext}`, blob, url: URL.createObjectURL(blob), origSize: file.size, newSize: blob.size, preview: URL.createObjectURL(blob) };
+}
+
+processBtn.onclick = async () => {
+  processBtn.disabled = true;
+  processBtn.textContent = '处理中…';
+  outputs = [];
+  resultsEl.innerHTML = '';
+  resultCard.hidden = false;
+  for (const file of files) {
+    try {
+      const out = await processOne(file);
+      outputs.push(out);
+      const saved = Math.max(0, Math.round((1 - out.newSize / out.origSize) * 100));
+      const div = document.createElement('div');
+      div.className = 'item';
+      div.innerHTML = `<img src="${out.preview}" alt="">
+        <div class="meta"><strong>${out.name}</strong><br>
+        <small>${fmt(out.origSize)} → ${fmt(out.newSize)} <span class="save">省 ${saved}%</span></small></div>`;
+      const btn = document.createElement('button');
+      btn.textContent = '下载';
+      btn.onclick = () => { const a = document.createElement('a'); a.href = out.url; a.download = out.name; a.click(); };
+      div.appendChild(btn);
+      resultsEl.appendChild(div);
+    } catch (e) {
+      const div = document.createElement('div');
+      div.className = 'item';
+      div.textContent = `${file.name} 处理失败`;
+      resultsEl.appendChild(div);
+    }
+  }
+  downloadAllBtn.disabled = outputs.length === 0;
+  processBtn.disabled = false;
+  processBtn.textContent = '开始压缩';
+};
+
+downloadAllBtn.onclick = () => {
+  outputs.forEach((out, i) => setTimeout(() => {
+    const a = document.createElement('a'); a.href = out.url; a.download = out.name; a.click();
+  }, i * 300));
+};
+</script>
+</body>
+</html>
