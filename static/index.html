@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图片压缩 + 水印工具</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<h1>图片压缩 + 水印工具</h1>
+<p class="sub">图片在浏览器本地压缩、加水印，不会上传到服务器；压缩记录保存在后端 SQLite 数据库里。</p>
+
+<div class="card">
+  <div class="drop" id="drop">拖入图片到这里，或点击选择图片（可多选）</div>
+  <input type="file" id="fileInput" accept="image/*" multiple hidden>
+</div>
+
+<div class="card">
+  <div class="row">
+    <label>预设
+      <select id="preset">
+        <option value="">自定义</option>
+      </select>
+    </label>
+    <label>画质 <input type="range" id="quality" min="10" max="100" value="80"> <span id="qualityVal">80</span></label>
+    <label>最长边 <input type="number" id="maxSize" value="1920" min="100" max="8000" step="100"> px</label>
+    <label>输出格式
+      <select id="format">
+        <option value="auto">保持原格式</option>
+        <option value="image/jpeg">JPEG</option>
+        <option value="image/webp">WebP</option>
+        <option value="image/png">PNG</option>
+      </select>
+    </label>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <label>水印文字 <input type="text" id="wmText" placeholder="例如：Terry" style="width:180px"></label>
+    <label>位置
+      <select id="wmPos">
+        <option value="br">右下角</option>
+        <option value="bl">左下角</option>
+        <option value="tr">右上角</option>
+        <option value="tl">左上角</option>
+        <option value="center">中间</option>
+      </select>
+    </label>
+    <label>不透明度 <input type="range" id="wmOpacity" min="10" max="100" value="60"> <span id="wmOpacityVal">60%</span></label>
+    <label>字号 <input type="number" id="wmSize" value="32" min="12" max="200"> px</label>
+  </div>
+  <div class="row" style="margin-top:16px">
+    <button id="processBtn" disabled>开始压缩</button>
+    <button id="downloadAllBtn" class="secondary" disabled>全部下载</button>
+    <span class="note">留空水印文字 = 不加水印。PNG 输出时画质滑块不生效。</span>
+  </div>
+  <div class="progress" id="progressWrap" hidden><div id="progressBar"></div></div>
+  <div class="queue" id="queue"></div>
+</div>
+
+<div class="card" id="resultCard" hidden>
+  <h2 style="font-size:18px;margin:0 0 8px">处理结果</h2>
+  <div id="results"></div>
+  <div class="compare" id="compare" hidden>
+    <figure><img id="compareBefore" alt="压缩前"><figcaption id="compareBeforeCap">压缩前</figcaption></figure>
+    <figure><img id="compareAfter" alt="压缩后"><figcaption id="compareAfterCap">压缩后</figcaption></figure>
+  </div>
+  <p class="note">点击任意一张处理结果图，可以在这里前后对比查看。</p>
+</div>
+
+<div class="card" id="historyCard">
+  <h2 style="font-size:18px;margin:0 0 8px">压缩历史 <span class="note" id="historyStats"></span></h2>
+  <div class="row" style="margin-bottom:8px">
+    <button id="refreshHistoryBtn" class="secondary">刷新历史</button>
+    <button id="clearHistoryBtn" class="secondary">清空历史</button>
+    <span class="note" id="historyNote">后端不可用时历史记录不可用，压缩功能仍可正常使用。</span>
+  </div>
+  <div id="history"></div>
+</div>
+
+<footer style="font-size:13px;color:#888">作者 Terry · X：<a href="https://x.com/skyxxzam">@skyxxzam</a> · skyxxzam@gmail.com</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
